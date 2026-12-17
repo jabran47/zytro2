@@ -1,0 +1,66 @@
+name: Build Zyro for Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - name: Keep file bytes and long paths
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+
+      - name: Get the Zyro changes
+        uses: actions/checkout@v4
+        with:
+          path: kit
+
+      - name: Get the original source
+        uses: actions/checkout@v4
+        with:
+          repository: deepseek-ai/deepseek-harness
+          ref: d87fa15ef2c744cab21b4684eb7bd3d882c36a39
+          path: app
+
+      - name: Apply the Zyro changes
+        working-directory: app
+        run: git apply --whitespace=nowarn ../kit/zyro-changes.patch
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install
+        working-directory: app
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the installer
+        working-directory: app
+        run: pnpm run package:desktop:win:x64:unsigned
+
+      - name: Offer the installer for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zyro-Windows-installer
+          path: app/apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/*.exe
+          if-no-files-found: error
+
+      - name: Keep the build logs if something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: app/apps/desktop/.desktop-build/packaging-runs/
+          include-hidden-files: true
+          if-no-files-found: ignore
